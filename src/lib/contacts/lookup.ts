@@ -7,7 +7,8 @@ export const CONTACT_CACHE_DAYS = 30;
 /** Contacts are cached per company and department so users looking at the same company share lookups. */
 export interface ContactCache {
   get(companyId: number, department: string | null): Promise<Contact[] | null>;
-  put(companyId: number, department: string | null, contacts: Contact[]): Promise<void>;
+  /** Saves contacts and returns them with their database ids. */
+  put(companyId: number, department: string | null, contacts: Contact[]): Promise<Contact[]>;
 }
 
 export interface LookupDeps {
@@ -33,6 +34,5 @@ export async function getContacts(company: { id: number; name: string; domain: s
     const emailStatus = email ? await deps.verify(email) : null;
     contacts.push({ ...p, email, source, emailStatus, companyId: company.id });
   }
-  await deps.cache.put(company.id, department, contacts);
-  return contacts;
+  return deps.cache.put(company.id, department, contacts);
 }

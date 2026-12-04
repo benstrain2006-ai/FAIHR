@@ -68,7 +68,7 @@ describe("getContacts", () => {
     return {
       get saved() { return saved; },
       async get() { return saved; },
-      async put(_c, _d, contacts) { saved = contacts; },
+      async put(_c, _d, contacts) { saved = contacts; return contacts; },
     };
   }
   const company = { id: 1, name: "Acme", domain: "acme.com" };
