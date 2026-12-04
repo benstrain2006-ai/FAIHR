@@ -147,3 +147,9 @@ create policy read_contacts on contacts for select to authenticated using (true)
 
 grant select on companies, postings, contacts to authenticated;
 grant select, insert, update, delete on profiles, matches, messages, outreach_drafts, do_not_contact to authenticated;
+
+-- Resume storage: private bucket, each user can only touch their own folder.
+insert into storage.buckets (id, name, public) values ('resumes', 'resumes', false) on conflict do nothing;
+create policy own_resumes on storage.objects for all to authenticated
+  using (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'resumes' and (storage.foldername(name))[1] = auth.uid()::text);
