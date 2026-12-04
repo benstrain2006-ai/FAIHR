@@ -1,39 +1,47 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
+import { nextAutosendFields } from "@/lib/autosend";
 
-async function updateProfile(values: Record<string, unknown>) {
-  const { supabase, user } = await requireUser();
-  await supabase.from("profiles").update(values).eq("user_id", user.id);
+function refresh() {
   revalidatePath("/settings");
   revalidatePath("/today");
 }
 
+// Safety settings (approval, auto-send, ramp-up start, pause) are written with the server's own key,
+// after checks here; users can't change those columns directly.
+
 export async function approveTemplate() {
-  await updateProfile({ template_approved: true });
+  const { supabase, user } = await requireUser();
+  const { data: draft } = await supabase.from("outreach_drafts").select("match_id").eq("user_id", user.id).limit(1).maybeSingle();
+  if (!draft) return;
+  await adminClient().from("profiles").update({ template_approved: true }).eq("user_id", user.id);
+  refresh();
 }
 
 export async function setAutosend(on: boolean) {
   const { supabase, user } = await requireUser();
-  const { data } = await supabase.from("profiles").select("autosend_enabled_at, template_approved").eq("user_id", user.id).single();
-  if (on && !data?.template_approved) return;
-  const { data: gmail } = await supabase.from("gmail_tokens").select("user_id").eq("user_id", user.id).maybeSingle();
-  if (on && !gmail) return;
-  await updateProfile({ autosend_enabled: on, ...(on && !data?.autosend_enabled_at ? { autosend_enabled_at: new Date().toISOString() } : {}) });
+  const [{ data: profile }, { data: gmail }] = await Promise.all([
+    supabase.from("profiles").select("template_approved, autosend_enabled, autosend_enabled_at, autosend_disabled_at").eq("user_id", user.id).single(),
+    supabase.from("gmail_tokens").select("user_id").eq("user_id", user.id).maybeSingle(),
+  ]);
+  if (!profile) return;
+  if (on && (!profile.template_approved || !gmail)) return;
+  await adminClient().from("profiles").update(nextAutosendFields(profile, on, new Date())).eq("user_id", user.id);
+  refresh();
 }
 
 export async function setPaused(paused: boolean) {
-  await updateProfile({ paused_reason: paused ? "user_paused" : null });
+  const { user } = await requireUser();
+  await adminClient().from("profiles").update({ paused_reason: paused ? "user_paused" : null }).eq("user_id", user.id);
+  refresh();
 }
 
 export async function saveLimits(form: FormData) {
+  const { supabase, user } = await requireUser();
   const dailyMax = Math.max(1, Math.min(50, Number(form.get("dailyMax")) || 50));
   const sequenceLength = Math.max(1, Math.min(4, Number(form.get("sequenceLength")) || 4));
-  await updateProfile({ daily_max: dailyMax, sequence_length: sequenceLength });
-}
-
-export async function removeDoNotContact(email: string) {
-  const { supabase, user } = await requireUser();
-  await supabase.from("do_not_contact").delete().eq("user_id", user.id).eq("email", email);
-  revalidatePath("/settings");
+  await supabase.from("profiles").update({ daily_max: dailyMax, sequence_length: sequenceLength }).eq("user_id", user.id);
+  refresh();
 }

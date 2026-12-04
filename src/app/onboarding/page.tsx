@@ -2,18 +2,26 @@
 import { useEffect, useState } from "react";
 import { saveOnboarding } from "./actions";
 
+const MAX_BYTES = 4 * 1024 * 1024;
+
 export default function OnboardingPage() {
   const [resumeState, setResumeState] = useState<"none" | "uploading" | "ok" | "paste">("none");
   const [tz, setTz] = useState("America/New_York");
   useEffect(() => setTz(Intl.DateTimeFormat().resolvedOptions().timeZone), []);
 
   async function upload(file: File) {
+    if (file.size > MAX_BYTES) return setResumeState("paste");
     setResumeState("uploading");
-    const body = new FormData();
-    body.append("resume", file);
-    const res = await fetch("/api/onboarding/resume", { method: "POST", body });
-    const { ok } = await res.json();
-    setResumeState(ok ? "ok" : "paste");
+    try {
+      const body = new FormData();
+      body.append("resume", file);
+      const res = await fetch("/api/onboarding/resume", { method: "POST", body });
+      const { ok } = await res.json();
+      setResumeState(ok ? "ok" : "paste");
+    } catch {
+      // Too big, session expired, storage error: any failure falls back to pasting.
+      setResumeState("paste");
+    }
   }
 
   const field = "w-full rounded border p-2";
@@ -25,7 +33,8 @@ export default function OnboardingPage() {
         <input type="file" accept="application/pdf" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         {resumeState === "uploading" && <p className="text-sm">Reading your resume…</p>}
         {resumeState === "ok" && <p className="text-sm text-green-700">Got it.</p>}
-        {resumeState === "paste" && <p className="text-sm text-amber-700">We couldn&apos;t read that PDF (it may be a scan). Paste your resume text below instead.</p>}
+        {resumeState === "paste" && <p className="text-sm text-amber-700">We couldn&apos;t read that PDF (it may be a scan, or over 4 MB). Paste your resume text below instead.</p>}
+        {resumeState === "none" && <button type="button" className="text-sm underline" onClick={() => setResumeState("paste")}>No PDF? Paste your resume instead</button>}
       </section>
       <form action={saveOnboarding} className="space-y-3">
         {resumeState === "paste" && <textarea name="resumeText" required rows={10} className={field} placeholder="Paste your resume here" />}

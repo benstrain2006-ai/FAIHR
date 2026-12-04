@@ -11,9 +11,19 @@ export interface GmailApi {
 
 export class GmailAuthError extends Error {
   constructor() {
-    super("Gmail access was revoked or expired");
+    super("Gmail access was revoked, expired, or is missing a permission");
   }
 }
+
+/** Gmail's per-user sending limit was hit; try again later. */
+export class GmailQuotaError extends Error {
+  constructor() {
+    super("Gmail sending limit reached");
+  }
+}
+
+/** Gmail rejected this particular message (e.g. a malformed address). */
+export class GmailRecipientError extends Error {}
 
 export interface OutgoingEmail {
   from: string;
@@ -53,9 +63,23 @@ export function buildMime(e: OutgoingEmail): string {
   return Buffer.from(lines.join("\r\n")).toString("base64url");
 }
 
+type GoogleError = { message?: string; response?: { status?: number; data?: { error?: string } }; code?: number; status?: number };
+const statusOf = (e: GoogleError) => e?.code ?? e?.status ?? e?.response?.status;
+
 function isAuthError(err: unknown): boolean {
-  const e = err as { message?: string; response?: { data?: { error?: string } }; code?: number };
-  return e?.response?.data?.error === "invalid_grant" || /invalid_grant/.test(e?.message ?? "") || e?.code === 401;
+  const e = err as GoogleError;
+  const msg = e?.message ?? "";
+  return (
+    e?.response?.data?.error === "invalid_grant" ||
+    /invalid_grant/.test(msg) ||
+    statusOf(e) === 401 ||
+    (statusOf(e) === 403 && /insufficient|scope|permission/i.test(msg))
+  );
+}
+
+function isQuotaError(err: unknown): boolean {
+  const e = err as GoogleError;
+  return statusOf(e) === 429 || (statusOf(e) === 403 && /limit|quota|rate/i.test(e?.message ?? ""));
 }
 
 export async function sendEmail(api: GmailApi, e: OutgoingEmail): Promise<{ messageId: string; threadId: string }> {
@@ -64,6 +88,9 @@ export async function sendEmail(api: GmailApi, e: OutgoingEmail): Promise<{ mess
     return { messageId: r.id, threadId: r.threadId };
   } catch (err) {
     if (isAuthError(err)) throw new GmailAuthError();
+    if (isQuotaError(err)) throw new GmailQuotaError();
+    const status = statusOf(err as GoogleError);
+    if (status === 400 || status === 404) throw new GmailRecipientError((err as Error).message);
     throw err;
   }
 }

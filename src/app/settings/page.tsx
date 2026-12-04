@@ -1,10 +1,11 @@
 import { requireUser } from "@/lib/supabase/server";
 import { OPT_OUT_LINE } from "@/lib/drafts/draft";
 import { PAUSE_REASONS } from "@/lib/pause";
-import { approveTemplate, removeDoNotContact, saveLimits } from "./actions";
+import { approveTemplate, saveLimits } from "./actions";
 import { SettingsClient } from "./SettingsClient";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
+  const { gmail: gmailResult } = await searchParams;
   const { supabase, user } = await requireUser();
   const [{ data: profile }, { data: gmail }, { data: sample }, { data: dnc }] = await Promise.all([
     supabase.from("profiles").select("*").eq("user_id", user.id).single(),
@@ -21,6 +22,8 @@ export default async function SettingsPage() {
 
       <section className={card}>
         <h2 className="font-medium">1. Gmail</h2>
+        {gmailResult === "missing_permissions" && <p className="rounded bg-amber-50 p-3 text-sm text-amber-800">Please connect again and leave both boxes ticked: FAIHR needs to send email and to see replies so it can stop following up.</p>}
+        {gmailResult === "failed" && <p className="rounded bg-amber-50 p-3 text-sm text-amber-800">That didn&apos;t work. Please try connecting again.</p>}
         {gmail ? <p>Sending from <b>{gmail.email}</b>.</p> : <p>Connect the Gmail account FAIHR should send from.</p>}
         <a className="inline-block rounded bg-black px-4 py-2 text-white" href="/api/gmail/connect">{gmail ? "Reconnect Gmail" : "Connect Gmail"}</a>
       </section>
@@ -63,9 +66,8 @@ export default async function SettingsPage() {
         {dnc?.length ? (
           <ul className="text-sm">
             {dnc.map((d) => (
-              <li key={d.email} className="flex justify-between">
+              <li key={d.email}>
                 {d.email}
-                <form action={removeDoNotContact.bind(null, d.email)}><button className="text-gray-500 underline">remove</button></form>
               </li>
             ))}
           </ul>

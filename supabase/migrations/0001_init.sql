@@ -8,6 +8,7 @@ create table profiles (
   timezone text not null default 'America/New_York',
   autosend_enabled boolean not null default false,
   autosend_enabled_at timestamptz,
+  autosend_disabled_at timestamptz,
   template_approved boolean not null default false,
   daily_max int not null default 50 check (daily_max between 1 and 50),
   sequence_length int not null default 4 check (sequence_length between 1 and 4),
@@ -81,7 +82,7 @@ create table messages (
   subject text,
   body text,
   status text not null default 'queued'
-    check (status in ('queued','sent','bounced','replied','skipped')),
+    check (status in ('queued','sending','sent','bounced','replied','skipped')),
   skip_reason text,
   gmail_message_id text,
   gmail_thread_id text,
@@ -118,7 +119,24 @@ create table gmail_tokens (
 
 create index on messages (user_id, status);
 create index on postings (first_seen_at);
-create index on contacts (company_id, department);
+create index on contacts (company_id);
+-- One row per real person per company, so every user's duplicate checks see the same contact id.
+create unique index contacts_company_email on contacts (company_id, lower(email)) where email is not null;
+
+-- Which (company, department) lookups have been done, and which contacts they found. Drives the 30-day cache.
+create table contact_lookups (
+  company_id bigint not null references companies(id) on delete cascade,
+  department text not null default '',
+  contact_ids bigint[] not null default '{}',
+  fetched_at timestamptz not null default now(),
+  primary key (company_id, department)
+);
+
+-- People who asked any FAIHR user to stop. Checked by every user's sender. Service role only.
+create table global_do_not_contact (
+  email text primary key,
+  created_at timestamptz not null default now()
+);
 
 -- Row-level security
 alter table profiles enable row level security;
@@ -130,27 +148,33 @@ alter table gmail_tokens enable row level security;
 alter table companies enable row level security;
 alter table postings enable row level security;
 alter table contacts enable row level security;
+alter table contact_lookups enable row level security;
+alter table global_do_not_contact enable row level security;
 
 create policy own_profile on profiles for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy own_matches on matches for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy own_messages on messages for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_messages on messages for select to authenticated using (user_id = auth.uid());
 create policy own_drafts on outreach_drafts for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
-create policy own_dnc on do_not_contact for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_dnc on do_not_contact for select to authenticated using (user_id = auth.uid());
 -- gmail_tokens: users can see their own row's email; the encrypted token column is never granted to them.
 create policy own_gmail on gmail_tokens for select to authenticated using (user_id = auth.uid());
 grant select (user_id, email) on gmail_tokens to authenticated;
 
 create policy read_companies on companies for select to authenticated using (true);
 create policy read_postings on postings for select to authenticated using (true);
-create policy read_contacts on contacts for select to authenticated using (true);
+create policy read_own_contacts on contacts for select to authenticated
+  using (exists (select 1 from outreach_drafts d where d.contact_id = contacts.id and d.user_id = auth.uid()));
 
-grant select on companies, postings, contacts to authenticated;
-grant select, insert, update, delete on profiles, matches, messages, outreach_drafts, do_not_contact to authenticated;
+-- Users read their data; the server (service role) does almost all writes, so safety settings
+-- like the ramp-up start date and template approval can't be changed from the browser.
+grant select on companies, postings, contacts, profiles, matches, messages, outreach_drafts, do_not_contact to authenticated;
+grant insert (user_id, full_name) on profiles to authenticated;
+grant update (full_name, resume_text, criteria, timezone, daily_max, sequence_length) on profiles to authenticated;
+grant update (status) on matches to authenticated;
+grant update (texted_at) on outreach_drafts to authenticated;
 
 -- Resume storage: private bucket, each user can only touch their own folder.
 insert into storage.buckets (id, name, public) values ('resumes', 'resumes', false) on conflict do nothing;

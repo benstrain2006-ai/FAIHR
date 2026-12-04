@@ -16,6 +16,24 @@ export function must(r: { data: unknown; error: { message: string } | null }): R
   return r.data;
 }
 
+const PAGE = 1000;
+
+/** Case-insensitive exact match pattern for ilike (escapes the % and _ wildcards). */
+export const likeExact = (s: string) => s.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+
+/**
+ * Supabase returns at most 1,000 rows per request, silently. This pages through a query
+ * (which must have a stable order) until every row is read.
+ */
+export async function fetchAll(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const rows = must(await page(from, from + PAGE - 1)) as Row[];
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+
 const toPosting = (r: Record<string, unknown>): StoredPosting => ({
   id: r.id as number,
   companyId: r.company_id as number,
@@ -58,7 +76,7 @@ export function supabasePipelineStore(db: SupabaseClient): PipelineStore {
     postingStore: {
       async upsert(company: Company, postings: Posting[]) {
         if (!postings.length) return { inserted: 0, updated: 0 };
-        const existing = must(await db.from("postings").select("external_id").eq("company_id", company.id!));
+        const existing = await fetchAll((a, b) => db.from("postings").select("external_id").eq("company_id", company.id!).order("id").range(a, b));
         const known = new Set(existing.map((r: Row) => r.external_id));
         must(
           await db.from("postings").upsert(
@@ -83,9 +101,9 @@ export function supabasePipelineStore(db: SupabaseClient): PipelineStore {
 
     async unscoredPostings(userId) {
       const since = new Date(Date.now() - RECENT_DAYS * DAY).toISOString();
-      const scored = must(await db.from("matches").select("posting_id").eq("user_id", userId).gte("created_at", since));
+      const scored = await fetchAll((a, b) => db.from("matches").select("posting_id").eq("user_id", userId).gte("created_at", since).order("id").range(a, b));
       const seen = new Set(scored.map((r: Row) => r.posting_id));
-      const rows = must(await db.from("postings").select("*").gte("first_seen_at", since).order("first_seen_at", { ascending: false }).limit(5000));
+      const rows = await fetchAll((a, b) => db.from("postings").select("*").gte("first_seen_at", since).order("id", { ascending: false }).range(a, b));
       return rows.filter((r: Row) => !seen.has(r.id)).map(toPosting);
     },
 
@@ -107,22 +125,41 @@ export function supabasePipelineStore(db: SupabaseClient): PipelineStore {
     contactCache: {
       async get(companyId, department) {
         const since = new Date(Date.now() - CONTACT_CACHE_DAYS * DAY).toISOString();
-        let q = db.from("contacts").select("*").eq("company_id", companyId).gte("fetched_at", since).order("rank");
-        q = department ? q.eq("department", department) : q.is("department", null);
-        const rows = must(await q);
-        return rows.length ? rows.map(toContact) : null;
+        const lookup = must(
+          await db.from("contact_lookups").select("contact_ids").eq("company_id", companyId).eq("department", department ?? "").gte("fetched_at", since).maybeSingle(),
+        );
+        if (!lookup) return null;
+        if (!lookup.contact_ids.length) return [];
+        const rows = must(await db.from("contacts").select("*").in("id", lookup.contact_ids).order("rank"));
+        return rows.map(toContact);
       },
       async put(companyId, department, contacts) {
-        if (!contacts.length) return [];
-        const rows = must(
-          await db.from("contacts").insert(
-            contacts.map((c, i) => ({
-              company_id: companyId, department, full_name: c.fullName, title: c.title, email: c.email, email_status: c.emailStatus,
-              phone: c.phone, location: c.location, source: c.source, rank: c.rank ?? i + 1,
-            })),
-          ).select("*"),
-        );
-        return rows.map(toContact);
+        // One row per real person per company: reuse the existing row when the email is already known,
+        // so duplicate checks (unique user+contact+step) hold across departments and cache refreshes.
+        const saved: Contact[] = [];
+        for (const [i, c] of contacts.entries()) {
+          const values = {
+            company_id: companyId, department, full_name: c.fullName, title: c.title, email: c.email?.toLowerCase() ?? null, email_status: c.emailStatus,
+            phone: c.phone, location: c.location, source: c.source, rank: c.rank ?? i + 1, fetched_at: new Date().toISOString(),
+          };
+          let row: Row = null;
+          if (c.email) {
+            row = must(await db.from("contacts").select("*").eq("company_id", companyId).ilike("email", likeExact(c.email)).maybeSingle());
+            if (row) row = must(await db.from("contacts").update({ title: c.title, email_status: c.emailStatus, phone: c.phone ?? row.phone, fetched_at: values.fetched_at }).eq("id", row.id).select("*").single());
+          }
+          if (!row) {
+            const ins = await db.from("contacts").insert(values).select("*").single();
+            row = ins.error?.code === "23505" && c.email
+              ? must(await db.from("contacts").select("*").eq("company_id", companyId).ilike("email", likeExact(c.email)).single())
+              : must(ins);
+          }
+          saved.push(toContact(row));
+        }
+        must(await db.from("contact_lookups").upsert(
+          { company_id: companyId, department: department ?? "", contact_ids: saved.map((c) => c.id), fetched_at: new Date().toISOString() },
+          { onConflict: "company_id,department" },
+        ));
+        return saved;
       },
     },
 

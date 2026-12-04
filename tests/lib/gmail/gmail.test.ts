@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { encrypt, decrypt } from "@/lib/crypto";
-import { buildMime, sendEmail, GmailAuthError, type GmailApi } from "@/lib/gmail/send";
+import { buildMime, sendEmail, GmailAuthError, GmailQuotaError, GmailRecipientError, type GmailApi } from "@/lib/gmail/send";
 import { checkReplies } from "@/lib/gmail/replies";
 
 const key = randomBytes(32).toString("base64");
@@ -52,6 +52,21 @@ describe("sendEmail", () => {
   });
 });
 
+describe("sendEmail error mapping", () => {
+  const failWith = (err: unknown): GmailApi => ({ send: vi.fn().mockRejectedValue(err), getThread: vi.fn(), search: vi.fn() });
+  const e = { from: "b", to: "m", subject: "s", body: "b" };
+  it("treats a missing permission (403 insufficient scopes) as needing a reconnect", async () => {
+    await expect(sendEmail(failWith(Object.assign(new Error("Request had insufficient authentication scopes."), { code: 403 })), e)).rejects.toBeInstanceOf(GmailAuthError);
+  });
+  it("recognises Gmail's sending limit", async () => {
+    await expect(sendEmail(failWith(Object.assign(new Error("User-rate limit exceeded"), { code: 429 })), e)).rejects.toBeInstanceOf(GmailQuotaError);
+    await expect(sendEmail(failWith(Object.assign(new Error("Daily user sending limit exceeded"), { code: 403 })), e)).rejects.toBeInstanceOf(GmailQuotaError);
+  });
+  it("recognises a bad recipient", async () => {
+    await expect(sendEmail(failWith(Object.assign(new Error("Invalid To header"), { code: 400 })), e)).rejects.toBeInstanceOf(GmailRecipientError);
+  });
+});
+
 describe("checkReplies", () => {
   const msg = (from: string, body = "") => ({ from, body });
   it("classifies replies, opt-outs and bounces", async () => {
@@ -61,15 +76,17 @@ describe("checkReplies", () => {
         t1: [msg("Ben <ben@x.com>"), msg("Maya Lee <maya@acme.com>", "Sure, let's talk Tuesday")],
         t2: [msg("Ben <ben@x.com>"), msg("sam@globex.com", "Not interested, thanks")],
         t3: [msg("Ben <ben@x.com>")],
+        t4: [msg("Ben <ben@x.com>"), msg("Assistant <ea@acme.com>", "Maya asked me to set up a call")],
       })[id] ?? []),
       search: vi.fn().mockResolvedValue([{ from: "Mail Delivery Subsystem <mailer-daemon@googlemail.com>", body: "Address not found. Your message wasn't delivered to gone@initech.com because the address couldn't be found" }]),
     };
-    const out = await checkReplies(api, [
+    const out = await checkReplies(api, "ben@x.com", [
       { threadId: "t1", contactEmail: "maya@acme.com" },
       { threadId: "t2", contactEmail: "sam@globex.com" },
       { threadId: "t3", contactEmail: "gone@initech.com" },
+      { threadId: "t4", contactEmail: "lee@acme.com" },
     ]);
-    expect(out.replied.sort()).toEqual(["maya@acme.com", "sam@globex.com"]);
+    expect(out.replied.sort()).toEqual(["lee@acme.com", "maya@acme.com", "sam@globex.com"]);
     expect(out.optOuts).toEqual(["sam@globex.com"]);
     expect(out.bounced).toEqual(["gone@initech.com"]);
   });

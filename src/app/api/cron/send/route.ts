@@ -21,7 +21,7 @@ export async function GET(req: Request) {
       const { data } = await db.from("gmail_tokens").select("refresh_token_enc").eq("user_id", userId).maybeSingle();
       if (!data) return null;
       const api = gmailApi(decrypt(data.refresh_token_enc, key));
-      return { send: (e) => sendEmail(api, e), checkReplies: (sent) => checkReplies(api, sent) };
+      return { send: (e) => sendEmail(api, e), checkReplies: (sent, own) => checkReplies(api, own, sent) };
     },
   });
   return NextResponse.json(result);
