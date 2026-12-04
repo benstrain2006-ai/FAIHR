@@ -10,6 +10,17 @@ import type { OutreachDraft, OutreachInput } from "@/lib/drafts/draft";
 export const MAX_SCORED_PER_RUN = 300;
 export const MAX_DRAFTED_PER_RUN = 60;
 export const CONTACT_STAGGER_DAYS = 7;
+
+export interface RunLimits { scored: number; drafted: number }
+
+/** PIPELINE_MAX_SCORED / PIPELINE_MAX_DRAFTED can lower the per-run limits (e.g. for a cheap first test), never raise them. */
+export function limitsFromEnv(e: Record<string, string | undefined>): RunLimits {
+  const pick = (v: string | undefined, max: number) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0 && n <= max ? n : max;
+  };
+  return { scored: pick(e.PIPELINE_MAX_SCORED, MAX_SCORED_PER_RUN), drafted: pick(e.PIPELINE_MAX_DRAFTED, MAX_DRAFTED_PER_RUN) };
+}
 const DAY = 86_400_000;
 
 export type StoredPosting = Posting & { id: number; companyId: number };
@@ -42,6 +53,7 @@ export interface PipelineDeps {
   tailor: (resume: string, p: Posting) => Promise<{ text: string; pdf: Buffer }>;
   coverLetter: (resume: string, p: Posting, companyName: string) => Promise<string | null>;
   draft: (i: OutreachInput) => Promise<OutreachDraft>;
+  limits?: RunLimits;
 }
 
 export async function runPipeline(d: PipelineDeps) {
@@ -60,7 +72,7 @@ export async function runPipeline(d: PipelineDeps) {
 }
 
 async function runForUser(d: PipelineDeps, profile: ActiveProfile, totals: { matches: number; contacts: number }) {
-  const candidates = (await d.store.unscoredPostings(profile.userId)).filter((p) => passesFilters(p, profile.criteria)).slice(0, MAX_SCORED_PER_RUN);
+  const candidates = (await d.store.unscoredPostings(profile.userId)).filter((p) => passesFilters(p, profile.criteria)).slice(0, (d.limits ?? limitsFromEnv({})).scored);
 
   const good: { matchId: number; posting: StoredPosting; score: number }[] = [];
   for (const p of candidates) {
@@ -70,7 +82,7 @@ async function runForUser(d: PipelineDeps, profile: ActiveProfile, totals: { mat
   }
   good.sort((a, b) => b.score - a.score);
 
-  for (const m of good.slice(0, MAX_DRAFTED_PER_RUN)) {
+  for (const m of good.slice(0, (d.limits ?? limitsFromEnv({})).drafted)) {
     try {
       await prepareMatch(d, profile, m);
       totals.matches++;

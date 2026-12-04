@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { runPipeline, type PipelineStore } from "@/lib/pipeline";
+import { runPipeline, limitsFromEnv, type PipelineStore } from "@/lib/pipeline";
 import type { Company, Contact, Criteria, Posting } from "@/lib/types";
 
 const NOW = new Date("2026-12-07T06:00:00Z");
@@ -46,6 +46,21 @@ function deps(store: PipelineStore, scores: Record<string, number>) {
 }
 
 describe("runPipeline", () => {
+  it("respects lower per-run limits, so a first test run stays cheap", async () => {
+    const { store } = fakeStore([posting(1, "Product Designer"), posting(2, "UX Designer"), posting(3, "Lead Designer")]);
+    const d = { ...deps(store, { "Product Designer": 90, "UX Designer": 80, "Lead Designer": 70 }), limits: { scored: 2, drafted: 1 } };
+    const out = await runPipeline(d);
+    expect(d.score).toHaveBeenCalledTimes(2);
+    expect(d.tailor).toHaveBeenCalledTimes(1);
+    expect(out.matches).toBe(1);
+  });
+
+  it("reads limits from env, capped at the built-in maximums", () => {
+    expect(limitsFromEnv({})).toEqual({ scored: 300, drafted: 60 });
+    expect(limitsFromEnv({ PIPELINE_MAX_SCORED: "20", PIPELINE_MAX_DRAFTED: "3" })).toEqual({ scored: 20, drafted: 3 });
+    expect(limitsFromEnv({ PIPELINE_MAX_SCORED: "9999", PIPELINE_MAX_DRAFTED: "abc" })).toEqual({ scored: 300, drafted: 60 });
+  });
+
   it("scores postings that pass filters, and queues outreach only for good matches", async () => {
     const { store, queued, matches } = fakeStore([posting(1, "Product Designer"), posting(2, "Account Executive"), posting(3, "UX Designer")]);
     const d = deps(store, { "Product Designer": 85, "UX Designer": 40 });

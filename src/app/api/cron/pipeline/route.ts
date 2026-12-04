@@ -3,7 +3,7 @@ import { authorizedCron } from "@/lib/cron";
 import { env } from "@/lib/env";
 import { adminClient } from "@/lib/supabase/admin";
 import { supabasePipelineStore } from "@/lib/store/supabase";
-import { runPipeline } from "@/lib/pipeline";
+import { runPipeline, limitsFromEnv } from "@/lib/pipeline";
 import { ingestAll } from "@/lib/jobs/ingest";
 import { scoreFit } from "@/lib/match/score";
 import { pdlProvider, fetchCompanyAbout } from "@/lib/contacts/pdl";
@@ -20,6 +20,7 @@ export async function GET(req: Request) {
   const result = await runPipeline({
     store: supabasePipelineStore(adminClient()),
     now: () => new Date(),
+    limits: limitsFromEnv(process.env),
     ingest: (companies, store) => ingestAll({ companies, store }),
     score: (resume, p, c) => scoreFit(resume, p, c),
     contactDeps: {
