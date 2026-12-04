@@ -27,7 +27,7 @@ Design: `docs/superpowers/specs/2026-12-04-faihr-mvp-design.md` · Plan: `docs/s
 3. Google Cloud: create an OAuth client (Web), enable the Gmail API, add scopes `gmail.send` and `gmail.readonly`, and the redirect URI `${APP_URL}/api/gmail/callback`. While the consent screen is in **Testing** mode, add up to 100 test users.
 4. Get an API key for Claude. People Data Labs and Hunter.io keys are optional at first (both need a business email to sign up): without them FAIHR still finds, scores and prepares materials for jobs, but doesn't look up hiring managers or send outreach.
 5. Copy `.env.example` to `.env.local` and fill it in. `npm run dev`.
-6. Deploy to Vercel with the same env vars. `vercel.json` schedules the pipeline daily at 06:00 UTC and the sender every 15 minutes (it only emails inside 9-11am in each contact's time zone, spreading each user's daily cap over the window). Cron jobs more often than daily need a Vercel Pro plan.
+6. Deploy to Vercel with the same env vars. `vercel.json` runs the pipeline daily at 06:00 UTC and, for now, the sender once a day at 16:00 UTC so it fits Vercel's free plan (fine while testing; one run sends only a sixth of the daily cap). Before real users, upgrade to Vercel Pro and change the send schedule back to `*/15 * * * *`, which spreads each user's daily cap over the 9-11am window in each contact's time zone.
 
 To run the daily jobs by hand: `curl -H "Authorization: Bearer $CRON_SECRET" $APP_URL/api/cron/pipeline` (and `/api/cron/send`).
 
