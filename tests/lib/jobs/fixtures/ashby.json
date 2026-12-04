@@ -1,0 +1,4 @@
+{"jobs":[
+ {"id":"b7c1","title":"Data Analyst","location":"San Francisco","isRemote":false,"workplaceType":"OnSite","jobUrl":"https://jobs.ashbyhq.com/initech/b7c1","applyUrl":"https://jobs.ashbyhq.com/initech/b7c1/application","publishedAt":"2026-12-01T00:00:00.000Z","descriptionPlain":"Analyze data.","compensation":{"summaryComponents":[{"compensationType":"Salary","minValue":110000,"maxValue":130000}]}},
+ {"id":"b7c2","title":"Growth Marketer","location":"Remote","isRemote":true,"workplaceType":"Remote","jobUrl":"https://jobs.ashbyhq.com/initech/b7c2","applyUrl":"https://jobs.ashbyhq.com/initech/b7c2/application","publishedAt":"2026-12-02T00:00:00.000Z","descriptionPlain":"Grow things."}
+]}

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "FAIHR for LinkedIn",
+  "version": "0.1.0",
+  "description": "Opens each hiring manager's LinkedIn profile and fills in your FAIHR message. You press Send.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": ["https://www.linkedin.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"],
+  "action": { "default_popup": "popup.html", "default_title": "FAIHR" },
+  "options_page": "options.html"
+}
