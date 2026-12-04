@@ -99,6 +99,7 @@ create table outreach_drafts (
   email text not null,
   followups jsonb not null,
   text_message text not null,
+  texted_at timestamptz,
   primary key (match_id, contact_id)
 );
 
@@ -140,7 +141,9 @@ create policy own_drafts on outreach_drafts for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy own_dnc on do_not_contact for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
--- gmail_tokens: no policy for authenticated users; only the service role touches them.
+-- gmail_tokens: users can see their own row's email; the encrypted token column is never granted to them.
+create policy own_gmail on gmail_tokens for select to authenticated using (user_id = auth.uid());
+grant select (user_id, email) on gmail_tokens to authenticated;
 
 create policy read_companies on companies for select to authenticated using (true);
 create policy read_postings on postings for select to authenticated using (true);
