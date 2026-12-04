@@ -48,8 +48,9 @@ export interface PipelineDeps {
   now: () => Date;
   ingest: (companies: Company[], store: PostingStore) => Promise<{ inserted: number }>;
   score: (resume: string, p: Posting, c: Criteria) => Promise<{ score: number; reasons: string }>;
-  contactDeps: { provider: ContactProvider; findEmail: (name: string, domain: string) => Promise<string | null>; verify: (email: string) => Promise<EmailStatus> };
-  fetchAbout: (domain: string) => Promise<string | null>;
+  /** null until the People Data Labs and Hunter keys are set: materials are still made, but no contacts or outreach. */
+  contactDeps: null | { provider: ContactProvider; findEmail: (name: string, domain: string) => Promise<string | null>; verify: (email: string) => Promise<EmailStatus> };
+  fetchAbout: null | ((domain: string) => Promise<string | null>);
   tailor: (resume: string, p: Posting) => Promise<{ text: string; pdf: Buffer }>;
   coverLetter: (resume: string, p: Posting, companyName: string) => Promise<string | null>;
   draft: (i: OutreachInput) => Promise<OutreachDraft>;
@@ -94,7 +95,7 @@ async function runForUser(d: PipelineDeps, profile: ActiveProfile, totals: { mat
 
 async function prepareMatch(d: PipelineDeps, profile: ActiveProfile, m: { matchId: number; posting: StoredPosting }) {
   const company = await d.store.getCompany(m.posting.companyId);
-  if (company.about == null) {
+  if (company.about == null && d.fetchAbout) {
     company.about = await d.fetchAbout(company.domain);
     await d.store.setCompanyAbout(company.id, company.about);
   }
@@ -105,6 +106,7 @@ async function prepareMatch(d: PipelineDeps, profile: ActiveProfile, m: { matchI
   ]);
   await d.store.saveMaterials(profile.userId, m.matchId, { coverLetter, tailoredText: tailored.text, pdf: tailored.pdf });
 
+  if (!d.contactDeps) return;
   const contacts: Contact[] = await getContacts(company, m.posting.title, { cache: d.store.contactCache, ...d.contactDeps });
   const now = d.now();
   for (const [i, c] of contacts.slice(0, 3).entries()) {

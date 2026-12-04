@@ -25,7 +25,7 @@ Design: `docs/superpowers/specs/2026-12-04-faihr-mvp-design.md` · Plan: `docs/s
 1. `npm install`
 2. Create a Supabase project. Run `supabase/migrations/0001_init.sql` in the SQL editor (or `supabase db push`). Enable the Google and email (magic link) auth providers, with redirect URL `${APP_URL}/auth/callback`.
 3. Google Cloud: create an OAuth client (Web), enable the Gmail API, add scopes `gmail.send` and `gmail.readonly`, and the redirect URI `${APP_URL}/api/gmail/callback`. While the consent screen is in **Testing** mode, add up to 100 test users.
-4. Get API keys for Claude, People Data Labs and Hunter.io.
+4. Get an API key for Claude. People Data Labs and Hunter.io keys are optional at first (both need a business email to sign up): without them FAIHR still finds, scores and prepares materials for jobs, but doesn't look up hiring managers or send outreach.
 5. Copy `.env.example` to `.env.local` and fill it in. `npm run dev`.
 6. Deploy to Vercel with the same env vars. `vercel.json` schedules the pipeline daily at 06:00 UTC and the sender every 15 minutes (it only emails inside 9-11am in each contact's time zone, spreading each user's daily cap over the window). Cron jobs more often than daily need a Vercel Pro plan.
 

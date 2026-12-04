@@ -55,6 +55,17 @@ describe("runPipeline", () => {
     expect(out.matches).toBe(1);
   });
 
+  it("without contact-data keys, still tailors materials but skips contacts and outreach", async () => {
+    const { store, queued } = fakeStore([posting(1, "Product Designer")]);
+    const d = { ...deps(store, { "Product Designer": 90 }), contactDeps: null, fetchAbout: null };
+    const out = await runPipeline(d);
+    expect(d.tailor).toHaveBeenCalledTimes(1);
+    expect(d.coverLetter).toHaveBeenCalledTimes(1);
+    expect(d.draft).not.toHaveBeenCalled();
+    expect(queued).toHaveLength(0);
+    expect(out.matches).toBe(1);
+  });
+
   it("reads limits from env, capped at the built-in maximums", () => {
     expect(limitsFromEnv({})).toEqual({ scored: 300, drafted: 60 });
     expect(limitsFromEnv({ PIPELINE_MAX_SCORED: "20", PIPELINE_MAX_DRAFTED: "3" })).toEqual({ scored: 20, drafted: 3 });
