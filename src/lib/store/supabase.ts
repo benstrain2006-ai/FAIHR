@@ -7,9 +7,13 @@ import seed from "@/lib/jobs/companies.json";
 const DAY = 86_400_000;
 const RECENT_DAYS = 14;
 
-function must<T>(r: { data: T | null; error: { message: string } | null }): NonNullable<T> {
+// No generated database types yet, so rows are loosely typed here and mapped explicitly below.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = any;
+
+export function must(r: { data: unknown; error: { message: string } | null }): Row {
   if (r.error) throw new Error(r.error.message);
-  return r.data as NonNullable<T>;
+  return r.data;
 }
 
 const toPosting = (r: Record<string, unknown>): StoredPosting => ({
@@ -48,14 +52,14 @@ export function supabasePipelineStore(db: SupabaseClient): PipelineStore {
         { onConflict: "domain", ignoreDuplicates: true },
       );
       const rows = must(await db.from("companies").select("id,name,domain,ats,board_token").not("board_token", "is", null));
-      return rows.map((r) => ({ id: r.id, name: r.name, domain: r.domain, ats: r.ats, boardToken: r.board_token }));
+      return rows.map((r: Row) => ({ id: r.id, name: r.name, domain: r.domain, ats: r.ats, boardToken: r.board_token }));
     },
 
     postingStore: {
       async upsert(company: Company, postings: Posting[]) {
         if (!postings.length) return { inserted: 0, updated: 0 };
         const existing = must(await db.from("postings").select("external_id").eq("company_id", company.id!));
-        const known = new Set(existing.map((r) => r.external_id));
+        const known = new Set(existing.map((r: Row) => r.external_id));
         must(
           await db.from("postings").upsert(
             postings.map((p) => ({
@@ -73,16 +77,16 @@ export function supabasePipelineStore(db: SupabaseClient): PipelineStore {
     async listActiveProfiles() {
       const rows = must(await db.from("profiles").select("user_id,full_name,resume_text,criteria").not("resume_text", "is", null));
       return rows
-        .filter((r) => Array.isArray(r.criteria?.titles) && r.criteria.titles.length)
-        .map((r) => ({ userId: r.user_id, fullName: r.full_name ?? "", resume: r.resume_text, criteria: r.criteria }));
+        .filter((r: Row) => Array.isArray(r.criteria?.titles) && r.criteria.titles.length)
+        .map((r: Row) => ({ userId: r.user_id, fullName: r.full_name ?? "", resume: r.resume_text, criteria: r.criteria }));
     },
 
     async unscoredPostings(userId) {
       const since = new Date(Date.now() - RECENT_DAYS * DAY).toISOString();
       const scored = must(await db.from("matches").select("posting_id").eq("user_id", userId).gte("created_at", since));
-      const seen = new Set(scored.map((r) => r.posting_id));
+      const seen = new Set(scored.map((r: Row) => r.posting_id));
       const rows = must(await db.from("postings").select("*").gte("first_seen_at", since).order("first_seen_at", { ascending: false }).limit(5000));
-      return rows.filter((r) => !seen.has(r.id)).map(toPosting);
+      return rows.filter((r: Row) => !seen.has(r.id)).map(toPosting);
     },
 
     async saveMatch(userId, postingId, score, reasons) {
