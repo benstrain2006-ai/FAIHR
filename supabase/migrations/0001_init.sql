@@ -66,6 +66,7 @@ create table contacts (
   phone text,
   location text,
   source text,
+  department text,
   rank int not null default 1,
   fetched_at timestamptz not null default now()
 );
@@ -116,7 +117,7 @@ create table gmail_tokens (
 
 create index on messages (user_id, status);
 create index on postings (first_seen_at);
-create index on contacts (company_id);
+create index on contacts (company_id, department);
 
 -- Row-level security
 alter table profiles enable row level security;
