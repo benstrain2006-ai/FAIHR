@@ -8,6 +8,7 @@ A job-search CRM that gets job seekers in front of real hiring managers. Every d
 4. Finds up to 3 hiring managers / recruiters per company (People Data Labs, Hunter.io fallback) and verifies their emails.
 5. Emails them from the user's own Gmail: up to 4 emails per person (days 0, 4, 9, 16), the next person a week later, stopping the moment anyone at the company replies.
 6. Drafts a text for each contact with a phone number; the user sends it with one tap from their own phone.
+7. Drafts a LinkedIn message for each contact with a LinkedIn profile. The Chrome extension in `extension/` opens the profile and fills the message; the user presses Send.
 
 Design: `docs/superpowers/specs/2026-12-04-faihr-mvp-design.md` · Plan: `docs/superpowers/plans/2026-12-04-faihr-mvp-plan.md`
 
@@ -26,7 +27,7 @@ Design: `docs/superpowers/specs/2026-12-04-faihr-mvp-design.md` · Plan: `docs/s
 3. Google Cloud: create an OAuth client (Web), enable the Gmail API, add scopes `gmail.send` and `gmail.readonly`, and the redirect URI `${APP_URL}/api/gmail/callback`. While the consent screen is in **Testing** mode, add up to 100 test users.
 4. Get API keys for Claude, People Data Labs and Hunter.io.
 5. Copy `.env.example` to `.env.local` and fill it in. `npm run dev`.
-6. Deploy to Vercel with the same env vars. `vercel.json` schedules the pipeline daily at 06:00 UTC and the sender hourly (the sender only emails inside 9-11am in each contact's time zone).
+6. Deploy to Vercel with the same env vars. `vercel.json` schedules the pipeline daily at 06:00 UTC and the sender every 15 minutes (it only emails inside 9-11am in each contact's time zone, spreading each user's daily cap over the window). Cron jobs more often than daily need a Vercel Pro plan.
 
 To run the daily jobs by hand: `curl -H "Authorization: Bearer $CRON_SECRET" $APP_URL/api/cron/pipeline` (and `/api/cron/send`).
 

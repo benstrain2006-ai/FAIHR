@@ -56,6 +56,7 @@ export const toContact = (r: Record<string, unknown>): Contact => ({
   email: (r.email as string) ?? null,
   emailStatus: (r.email_status as Contact["emailStatus"]) ?? null,
   phone: (r.phone as string) ?? null,
+  linkedinUrl: (r.linkedin_url as string) ?? null,
   location: (r.location as string) ?? null,
   source: r.source as Contact["source"],
   rank: r.rank as number,
@@ -140,12 +141,12 @@ export function supabasePipelineStore(db: SupabaseClient): PipelineStore {
         for (const [i, c] of contacts.entries()) {
           const values = {
             company_id: companyId, department, full_name: c.fullName, title: c.title, email: c.email?.toLowerCase() ?? null, email_status: c.emailStatus,
-            phone: c.phone, location: c.location, source: c.source, rank: c.rank ?? i + 1, fetched_at: new Date().toISOString(),
+            phone: c.phone, linkedin_url: c.linkedinUrl ?? null, location: c.location, source: c.source, rank: c.rank ?? i + 1, fetched_at: new Date().toISOString(),
           };
           let row: Row = null;
           if (c.email) {
             row = must(await db.from("contacts").select("*").eq("company_id", companyId).ilike("email", likeExact(c.email)).maybeSingle());
-            if (row) row = must(await db.from("contacts").update({ title: c.title, email_status: c.emailStatus, phone: c.phone ?? row.phone, fetched_at: values.fetched_at }).eq("id", row.id).select("*").single());
+            if (row) row = must(await db.from("contacts").update({ title: c.title, email_status: c.emailStatus, phone: c.phone ?? row.phone, linkedin_url: c.linkedinUrl ?? row.linkedin_url, fetched_at: values.fetched_at }).eq("id", row.id).select("*").single());
           }
           if (!row) {
             const ins = await db.from("contacts").insert(values).select("*").single();

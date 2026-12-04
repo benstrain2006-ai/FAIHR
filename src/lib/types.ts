@@ -43,6 +43,7 @@ export interface Contact {
   email: string | null;
   emailStatus: EmailStatus | null;
   phone: string | null;
+  linkedinUrl?: string | null;
   location: string | null;
   source: "pdl" | "hunter";
   rank?: number;

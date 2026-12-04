@@ -49,3 +49,10 @@ FAIHR is a CRM for job seekers. A user sets their criteria once. FAIHR finds mat
 
 ## Left to the builder
 - Exact screen layout, scoring prompt, curated company list, job-search API choice.
+
+## Addendum (2026-12-04): LinkedIn browser extension
+Approved by Benjamin: a Chrome extension that helps the user message hiring managers on LinkedIn without automating LinkedIn.
+- FAIHR stores each contact's LinkedIn profile URL (from People Data Labs) and reuses the drafted short message (≤300 characters, fits a connection note).
+- The extension lists today's LinkedIn drafts (one per person, best matches first, never people who opted out or companies that replied). **Open profile** opens the page; the user clicks Message or Connect → Add a note; **Fill** inserts the text; **the user presses Send**; **Sent it** marks it done.
+- The extension never clicks buttons on LinkedIn, never sends, and never reads data from LinkedIn pages. It signs in with a per-user code created in Settings (only a hash is stored).
+- Risk accepted: LinkedIn's terms forbid tools that automate activity; this design keeps every LinkedIn action in the user's hands, but LinkedIn can still restrict accounts that send many requests. Settings tells users to keep a human pace.

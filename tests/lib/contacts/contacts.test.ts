@@ -22,7 +22,7 @@ describe("departmentFor", () => {
 describe("pdlProvider.findHiringManagers", () => {
   it("searches managers+ and recruiters at the company and maps results", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      json({ status: 200, data: [{ full_name: "maya lee", job_title: "director of engineering", work_email: "maya@acme.com", mobile_phone: "+15551234567", location_name: "new york, new york, united states" }] }),
+      json({ status: 200, data: [{ full_name: "maya lee", job_title: "director of engineering", work_email: "maya@acme.com", mobile_phone: "+15551234567", location_name: "new york, new york, united states", linkedin_url: "linkedin.com/in/mayalee" }] }),
     );
     const out = await pdlProvider("KEY").findHiringManagers({ name: "Acme", domain: "acme.com" }, "engineering");
     const [url, init] = f.mock.calls[0];
@@ -32,7 +32,7 @@ describe("pdlProvider.findHiringManagers", () => {
     expect(body.size).toBe(3);
     expect(JSON.stringify(body.query)).toContain("acme.com");
     expect(JSON.stringify(body.query)).toContain("human_resources");
-    expect(out[0]).toEqual({ fullName: "Maya Lee", title: "director of engineering", email: "maya@acme.com", emailStatus: null, phone: "+15551234567", location: "new york, new york, united states", source: "pdl", rank: 1 });
+    expect(out[0]).toEqual({ fullName: "Maya Lee", title: "director of engineering", email: "maya@acme.com", emailStatus: null, phone: "+15551234567", linkedinUrl: "https://www.linkedin.com/in/mayalee", location: "new york, new york, united states", source: "pdl", rank: 1 });
   });
 
   it("returns [] when PDL finds nobody (404)", async () => {

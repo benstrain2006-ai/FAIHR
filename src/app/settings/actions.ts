@@ -45,3 +45,14 @@ export async function saveLimits(form: FormData) {
   await supabase.from("profiles").update({ daily_max: dailyMax, sequence_length: sequenceLength }).eq("user_id", user.id);
   refresh();
 }
+
+/** Creates a sign-in code for the LinkedIn browser extension. Returned once; only its hash is stored. */
+export async function createExtensionToken(): Promise<string> {
+  const { user } = await requireUser();
+  const { newExtensionToken } = await import("@/lib/linkedin/extension");
+  const { token, hash } = newExtensionToken();
+  const db = adminClient();
+  await db.from("extension_tokens").delete().eq("user_id", user.id);
+  await db.from("extension_tokens").insert({ token_hash: hash, user_id: user.id });
+  return token;
+}

@@ -3,6 +3,7 @@ import { OPT_OUT_LINE } from "@/lib/drafts/draft";
 import { PAUSE_REASONS } from "@/lib/pause";
 import { approveTemplate, saveLimits } from "./actions";
 import { SettingsClient } from "./SettingsClient";
+import { ExtensionToken } from "@/components/ExtensionToken";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   const { gmail: gmailResult } = await searchParams;
@@ -59,6 +60,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </label>
           <button className="rounded border px-3 py-1">Save</button>
         </form>
+      </section>
+
+      <section className={card}>
+        <h2 className="font-medium">LinkedIn extension</h2>
+        <p className="text-sm text-gray-600">The FAIHR extension opens each hiring manager&apos;s LinkedIn profile and fills in your message when you click Fill. You click Send yourself, at your own pace. Keep it to a few dozen a day: LinkedIn limits connection requests and may restrict accounts that look automated.</p>
+        <ExtensionToken />
       </section>
 
       <section className={card}>

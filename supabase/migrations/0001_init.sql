@@ -65,6 +65,7 @@ create table contacts (
   email text,
   email_status text,
   phone text,
+  linkedin_url text,
   location text,
   source text,
   department text,
@@ -101,8 +102,17 @@ create table outreach_drafts (
   followups jsonb not null,
   text_message text not null,
   texted_at timestamptz,
+  linkedin_sent_at timestamptz,
   primary key (match_id, contact_id)
 );
+
+-- Browser-extension sign-in: we keep only a SHA-256 hash of each token.
+create table extension_tokens (
+  token_hash text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table extension_tokens enable row level security;
 
 create table do_not_contact (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -174,7 +184,7 @@ grant select on companies, postings, contacts, profiles, matches, messages, outr
 grant insert (user_id, full_name) on profiles to authenticated;
 grant update (full_name, resume_text, criteria, timezone, daily_max, sequence_length) on profiles to authenticated;
 grant update (status) on matches to authenticated;
-grant update (texted_at) on outreach_drafts to authenticated;
+grant update (texted_at, linkedin_sent_at) on outreach_drafts to authenticated;
 
 -- Resume storage: private bucket, each user can only touch their own folder.
 insert into storage.buckets (id, name, public) values ('resumes', 'resumes', false) on conflict do nothing;

@@ -19,7 +19,7 @@ export function departmentFor(title: string): string | null {
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
-interface PdlPerson { full_name?: string; job_title?: string; work_email?: string | null; mobile_phone?: string | null; location_name?: string | null }
+interface PdlPerson { full_name?: string; job_title?: string; work_email?: string | null; mobile_phone?: string | null; location_name?: string | null; linkedin_url?: string | null }
 
 export function pdlProvider(apiKey: string): ContactProvider {
   return {
@@ -49,6 +49,7 @@ export function pdlProvider(apiKey: string): ContactProvider {
           email: typeof p.work_email === "string" ? p.work_email : null,
           emailStatus: null,
           phone: typeof p.mobile_phone === "string" ? p.mobile_phone : null,
+          linkedinUrl: typeof p.linkedin_url === "string" ? (p.linkedin_url.startsWith("http") ? p.linkedin_url : `https://www.${p.linkedin_url}`) : null,
           location: p.location_name ?? null,
           source: "pdl",
           rank: i + 1,
