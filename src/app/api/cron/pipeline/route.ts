@@ -10,7 +10,7 @@ import { hunterFindEmail, verifyEmail } from "@/lib/contacts/hunter";
 import { tailorResume } from "@/lib/drafts/resume";
 import { draftCoverLetter, draftOutreach } from "@/lib/drafts/draft";
 
-export const maxDuration = 800;
+export const maxDuration = 300; // Vercel Hobby limit; Pro allows up to 800
 
 export async function GET(req: Request) {
   if (!authorizedCron(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

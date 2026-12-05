@@ -86,7 +86,7 @@ export interface SenderDeps {
 
 /** Users handled in parallel, and when to stop starting new users so the run ends inside the platform limit. */
 export const SENDER_CONCURRENCY = 8;
-export const SENDER_TIME_BUDGET_MS = 600_000;
+export const SENDER_TIME_BUDGET_MS = 240_000; // stays under the 300s function limit
 
 export async function runSender(now: Date, deps: SenderDeps & { clock?: () => number }) {
   const result = { sent: 0, skipped: 0, paused: [] as string[] };
