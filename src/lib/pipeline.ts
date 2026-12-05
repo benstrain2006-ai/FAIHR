@@ -10,6 +10,7 @@ import type { OutreachDraft, OutreachInput } from "@/lib/drafts/draft";
 export const MAX_SCORED_PER_RUN = 300;
 export const MAX_DRAFTED_PER_RUN = 60;
 export const CONTACT_STAGGER_DAYS = 7;
+export const SCORE_CONCURRENCY = 5;
 
 export interface RunLimits { scored: number; drafted: number }
 
@@ -76,10 +77,13 @@ async function runForUser(d: PipelineDeps, profile: ActiveProfile, totals: { mat
   const candidates = (await d.store.unscoredPostings(profile.userId)).filter((p) => passesFilters(p, profile.criteria)).slice(0, (d.limits ?? limitsFromEnv({})).scored);
 
   const good: { matchId: number; posting: StoredPosting; score: number }[] = [];
-  for (const p of candidates) {
-    const { score, reasons } = await d.score(profile.resume, p, profile.criteria);
-    const matchId = await d.store.saveMatch(profile.userId, p.id, score, reasons);
-    if (score >= MATCH_THRESHOLD) good.push({ matchId, posting: p, score });
+  // Score a few postings at a time so a run fits inside the hosting time limit.
+  for (let i = 0; i < candidates.length; i += SCORE_CONCURRENCY) {
+    await Promise.all(candidates.slice(i, i + SCORE_CONCURRENCY).map(async (p) => {
+      const { score, reasons } = await d.score(profile.resume, p, profile.criteria);
+      const matchId = await d.store.saveMatch(profile.userId, p.id, score, reasons);
+      if (score >= MATCH_THRESHOLD) good.push({ matchId, posting: p, score });
+    }));
   }
   good.sort((a, b) => b.score - a.score);
 

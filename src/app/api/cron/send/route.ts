@@ -9,7 +9,7 @@ import { sendEmail } from "@/lib/gmail/send";
 import { checkReplies } from "@/lib/gmail/replies";
 import { decrypt } from "@/lib/crypto";
 
-export const maxDuration = 800;
+export const maxDuration = 300; // Vercel Hobby limit; Pro allows up to 800
 
 export async function GET(req: Request) {
   if (!authorizedCron(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
